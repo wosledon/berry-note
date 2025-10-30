@@ -1,0 +1,92 @@
+{
+  "name": "berry-note",
+  "displayName": "Berry Note",
+  "publisher": "your-name",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "main": "extension.js",
+  "activationEvents": [
+    "onView:notesView",
+    "onCommand:note.createNew",
+    "onCommand:note.createNotebook",
+    "onCommand:note.createNoteInNotebook",
+    "onCommand:note.openNote",
+    "onCommand:note.refresh",
+    "onCommand:note.toggleSidebar",
+    "onCommand:note.openDashboard"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "note.createNew",
+        "title": "Note: Create New Note"
+      },
+      {
+        "command": "note.createNotebook",
+        "title": "Note: Create Notebook"
+      },
+      {
+        "command": "note.createNoteInNotebook",
+        "title": "Note: Create Note in Notebook"
+      },
+      {
+        "command": "note.setNotebookColor",
+        "title": "Note: Set Notebook Color"
+      },
+      {
+        "command": "note.openNote",
+        "title": "Note: Open Note"
+      },
+      {
+        "command": "note.refresh",
+        "title": "Note: Refresh"
+      },
+      {
+        "command": "note.toggleSidebar",
+        "title": "Note: Reveal Notes View"
+      },
+      {
+        "command": "note.openDashboard",
+        "title": "Note: Open Dashboard"
+      }
+    ],
+    "views": {
+      "explorer": [
+          {
+            "id": "notesView",
+            "name": "Notes",
+            "type": "webview",
+            "icon": "resources/icon.svg"
+          }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "note.createNotebook",
+          "when": "view == notesView",
+          "group": "navigation"
+        },
+        {
+          "command": "note.createNew",
+          "when": "view == notesView",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "test": "echo \"No tests configured\" && exit 0"
+  },
+  "keywords": [
+    "note",
+    "markdown",
+    "vscode"
+  ],
+  "repository": {
+    "type": "git",
+    "url": ""
+  }
+}
