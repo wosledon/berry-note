@@ -451,8 +451,12 @@ class NotesProvider {
     webviewView.webview.onDidReceiveMessage(async (message) => {
       switch (message.command) {
         case 'openNote':
-          const noteUri = vscode.Uri.file(message.path);
-          await vscode.commands.executeCommand('vscode.open', noteUri);
+          try {
+            const noteUri = vscode.Uri.file(message.path);
+            await vscode.commands.executeCommand('vscode.open', noteUri);
+          } catch (error) {
+            vscode.window.showErrorMessage(`Failed to open note: ${error.message}`);
+          }
           break;
         case 'createNote':
           await this.createNoteInNotebook(message.title, message.notebookPath);
@@ -468,6 +472,8 @@ class NotesProvider {
         case 'setNotebookColor':
           await this.setNotebookColor(message.notebookName);
           this.refresh();
+          // Show success message
+          vscode.window.showInformationMessage(`Color updated for notebook "${message.notebookName}"`);
           break;
       }
     }, undefined, this.context.subscriptions);
@@ -766,16 +772,16 @@ function getDashboardHtml(webview, notebooks) {
                                     ${section.pages.length === 0 ? 
                                         '<div class="empty-section">No pages yet</div>' :
                                         section.pages.map(page => `
-                                            <div class="page-item" onclick="openNote('${page.path}')">${page.title}</div>
+                                            <div class="page-item" onclick='openNote(${JSON.stringify(page.path)})'>${page.name}</div>
                                         `).join('')
                                     }
                                 </div>
                             </div>
                         `).join('')}
-                        <div class="add-buttons">
-                            <button class="add-btn" onclick="createNote('${notebook.name}', '${notebook.sections[0]?.name || 'General'}')">+ Add Page</button>
-                            <button class="add-btn" onclick="createSection('${notebook.name}')">+ Add Section</button>
-                        </div>
+            <div class="add-buttons">
+              <button class="add-btn" data-action="add-page" data-notebook=${JSON.stringify(notebook.name)} data-section=${JSON.stringify(notebook.sections[0]?.name || "General")}>+ Add Page</button>
+              <button class="add-btn" data-action="add-section" data-notebook=${JSON.stringify(notebook.name)}>+ Add Section</button>
+            </div>
                     </div>
                 </div>
             `).join('')}
@@ -853,6 +859,7 @@ function getSidebarHtml(webview, notebooks) {
             gap: 8px;
             cursor: pointer;
             font-weight: 600;
+            position: relative;
         }
         .notebook-emoji {
             font-size: 16px;
@@ -864,6 +871,28 @@ function getSidebarHtml(webview, notebooks) {
         .notebook-toggle {
             font-size: 12px;
             opacity: 0.8;
+        }
+        .header-actions {
+            display: flex;
+            gap: 2px;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .notebook:hover .header-actions {
+            opacity: 1;
+        }
+        .header-action-btn {
+            padding: 2px 6px;
+            border: none;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 10px;
+            transition: background-color 0.1s;
+        }
+        .header-action-btn:hover {
+            background: rgba(255,255,255,0.3);
         }
         .notebook-content {
             padding: 4px 0;
@@ -923,25 +952,6 @@ function getSidebarHtml(webview, notebooks) {
             font-style: italic;
             font-size: 11px;
         }
-        .actions {
-            padding: 8px 12px;
-            border-top: 1px solid var(--vscode-widget-border);
-            display: flex;
-            gap: 4px;
-        }
-        .action-btn {
-            padding: 4px 8px;
-            border: 1px solid var(--vscode-button-border);
-            background: var(--vscode-button-background);
-            color: var(--vscode-button-foreground);
-            border-radius: 3px;
-            cursor: pointer;
-            font-size: 11px;
-            transition: background-color 0.1s;
-        }
-        .action-btn:hover {
-            background: var(--vscode-button-hoverBackground);
-        }
         .no-notebooks {
             text-align: center;
             color: var(--vscode-descriptionForeground);
@@ -962,6 +972,11 @@ function getSidebarHtml(webview, notebooks) {
                 <div class="notebook-header" onclick="toggleNotebook(${nbIndex})">
                     <span class="notebook-emoji">${notebook.emoji || '📓'}</span>
                     <span class="notebook-title">${notebook.name}</span>
+                    <div class="header-actions">
+                        <button class="header-action-btn" data-action="create-note" data-notebook=${JSON.stringify(notebook.name)} data-path=${JSON.stringify(notebook.path)} title="Add Note">📄</button>
+                        <button class="header-action-btn" data-action="create-section" data-notebook=${JSON.stringify(notebook.name)} data-path=${JSON.stringify(notebook.path)} title="Add Section">📁</button>
+                        <button class="header-action-btn" data-action="set-color" data-notebook=${JSON.stringify(notebook.name)} title="Set Color">🎨</button>
+                    </div>
                     <span class="notebook-toggle">▼</span>
                 </div>
                 <div class="notebook-content">
@@ -975,9 +990,9 @@ function getSidebarHtml(webview, notebooks) {
                                 ${section.pages.length === 0 ?
                                     '<div class="empty-section">No pages</div>' :
                                     section.pages.map(page => `
-                                        <div class="page-item" onclick="openNote('${page.path}')">
+                                        <div class="page-item" onclick='openNote(${JSON.stringify(page.path)})'>
                                             <span class="page-icon">📄</span>
-                                            <span class="page-title">${page.name}</span>
+                                            <span class="page-title">${page.name}.md</span>
                                             <span class="page-time">${new Date(page.mtime).toLocaleDateString()}</span>
                                         </div>
                                     `).join('')
@@ -986,17 +1001,12 @@ function getSidebarHtml(webview, notebooks) {
                         </div>
                     `).join('')}
                     ${notebook.pages.map(page => `
-                        <div class="page-item" onclick="openNote('${page.path}')">
+                        <div class="page-item" onclick='openNote(${JSON.stringify(page.path)})'>
                             <span class="page-icon">📄</span>
-                            <span class="page-title">${page.name}</span>
+                            <span class="page-title">${page.name}.md</span>
                             <span class="page-time">${new Date(page.mtime).toLocaleDateString()}</span>
                         </div>
                     `).join('')}
-                    <div class="actions">
-                        <button class="action-btn" onclick="createNote('${notebook.name}', '${notebook.path}')">+ Note</button>
-                        <button class="action-btn" onclick="createSection('${notebook.name}', '${notebook.path}')">+ Section</button>
-                        <button class="action-btn" onclick="setColor('${notebook.name}')">🎨</button>
-                    </div>
                 </div>
             </div>
         `).join('')}
@@ -1041,6 +1051,46 @@ function getSidebarHtml(webview, notebooks) {
                 notebookName: notebookName
             });
         }
+
+    // Attach button handlers for header actions and dashboard add buttons
+    (function attachHandlers(){
+      try {
+        // header action buttons (in sidebar)
+        document.querySelectorAll('.header-action-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const action = btn.dataset.action;
+            const nb = btn.dataset.notebook;
+            const p = btn.dataset.path;
+            if (action === 'create-note') {
+              createNote(nb, p);
+            } else if (action === 'create-section') {
+              createSection(nb, p);
+            } else if (action === 'set-color') {
+              setColor(nb);
+            }
+          });
+        });
+
+        // dashboard add buttons
+        document.querySelectorAll('.add-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const action = btn.dataset.action;
+            const nb = btn.dataset.notebook;
+            const sec = btn.dataset.section;
+            if (action === 'add-page') {
+              createNote(nb, sec);
+            } else if (action === 'add-section') {
+              createSection(nb);
+            }
+          });
+        });
+      } catch (err) {
+        // ignore errors in attaching handlers
+        console.error('attachHandlers error', err);
+      }
+    })();
 
         function toggleNotebook(index) {
             const notebook = document.querySelectorAll('.notebook')[index];
